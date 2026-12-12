@@ -20,16 +20,21 @@ hodynnyk = pygame.time.Clock()
 shryft = pygame.font.SysFont("arial", 24)
 
 
+SHVYDKIST_GRAVTSIA = 300   # пікселів за СЕКУНДУ (⭐2: рух не залежить від FPS)
+SHVYDKIST_VORHA = 240      # пікселів за секунду; ⭐1: росте кожні 5 очок
+
+
 def nova_hra():
     """Початковий стан: гравець, ворог, монетка, рахунок, життя."""
     gravets = pygame.Rect(300, 400, 40, 40)
     vorog = pygame.Rect(0, 100, 30, 30)
     monetka = pygame.Rect(random.randint(0, SHYRYNA - 20), random.randint(0, VYSOTA - 20), 20, 20)
-    return gravets, vorog, monetka, 4, 0, 3, False  # швидкість ворога, рахунок, життя, кінець
+    # Rect зберігає цілі, тому справжні координати тримаємо окремо у float
+    return gravets, vorog, monetka, [300.0, 400.0], 0.0, SHVYDKIST_VORHA, 0, 3, False
 
 
-gravets, vorog, monetka, shvydkist, rakhunok, zhyttia, kinets = nova_hra()
-SHVYDKIST_GRAVTSIA = 5
+gravets, vorog, monetka, pozytsiia, vorog_x, shvydkist, rakhunok, zhyttia, kinets = nova_hra()
+dt = 0.0
 
 pratsiuie = True
 while pratsiuie:
@@ -39,37 +44,44 @@ while pratsiuie:
             pratsiuie = False
     klavishi = pygame.key.get_pressed()
     if kinets and klavishi[pygame.K_r]:
-        gravets, vorog, monetka, shvydkist, rakhunok, zhyttia, kinets = nova_hra()
+        gravets, vorog, monetka, pozytsiia, vorog_x, shvydkist, rakhunok, zhyttia, kinets = nova_hra()
 
     # 2. оновити стан
     if not kinets:
+        krok = SHVYDKIST_GRAVTSIA * dt          # піксели = (піксели/с) × секунди
         if klavishi[pygame.K_LEFT] or klavishi[pygame.K_a]:
-            gravets.x -= SHVYDKIST_GRAVTSIA
+            pozytsiia[0] -= krok
         if klavishi[pygame.K_RIGHT] or klavishi[pygame.K_d]:
-            gravets.x += SHVYDKIST_GRAVTSIA
+            pozytsiia[0] += krok
         if klavishi[pygame.K_UP] or klavishi[pygame.K_w]:
-            gravets.y -= SHVYDKIST_GRAVTSIA
+            pozytsiia[1] -= krok
         if klavishi[pygame.K_DOWN] or klavishi[pygame.K_s]:
-            gravets.y += SHVYDKIST_GRAVTSIA
-        gravets.clamp_ip(ekran.get_rect())  # не виходити за екран
+            pozytsiia[1] += krok
+        pozytsiia[0] = max(0, min(pozytsiia[0], SHYRYNA - gravets.width))   # не виходити за екран
+        pozytsiia[1] = max(0, min(pozytsiia[1], VYSOTA - gravets.height))
+        gravets.topleft = (round(pozytsiia[0]), round(pozytsiia[1]))
 
         # ворог рухається сам і відбивається від країв (не залежить від клавіш)
-        vorog.x += shvydkist
-        if vorog.right > SHYRYNA or vorog.left < 0:
+        vorog_x += shvydkist * dt
+        if vorog_x + vorog.width > SHYRYNA or vorog_x < 0:
             shvydkist = -shvydkist
+            vorog_x = max(0, min(vorog_x, SHYRYNA - vorog.width))
+        vorog.x = round(vorog_x)
 
         # зіткнення з монеткою: +1 до рахунку, монетка з'являється деінде;
         # кожні 5 очок ворог швидшає
         if gravets.colliderect(monetka):
             rakhunok += 1
             monetka.topleft = (random.randint(0, SHYRYNA - 20), random.randint(0, VYSOTA - 20))
-            if rakhunok % 5 == 0:
-                shvydkist += 1 if shvydkist > 0 else -1
+            if rakhunok % 5 == 0:                      # ⭐1: складність росте
+                shvydkist += 40 if shvydkist > 0 else -40
 
         # зіткнення з ворогом: -1 життя, ворог повертається на старт (щоб не знімати життя кожен кадр)
         if gravets.colliderect(vorog):
             zhyttia -= 1
-            vorog.topleft = (0, random.randint(50, 300))
+            vorog.y = random.randint(50, 300)
+            vorog_x = 0.0
+            shvydkist = abs(shvydkist)
             if zhyttia <= 0:
                 kinets = True
 
@@ -85,6 +97,6 @@ while pratsiuie:
     pygame.display.flip()
 
     # 4. темп
-    hodynnyk.tick(60)
+    dt = min(hodynnyk.tick(60) / 1000, 0.05)   # ⭐2: секунд від попереднього кадру
 
 pygame.quit()
