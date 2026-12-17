@@ -1,0 +1,29 @@
+name: Перевірка міні-проєкту 14
+
+on:
+  push:
+    paths:
+      - "praktyka/14-mini-proekt/**"
+
+jobs:
+  sql:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Запустити базу (схема, тригер, представлення)
+        run: python praktyka/14-mini-proekt/zapusk.py
+
+      - name: Перевірити зовнішні ключі
+        run: |
+          python -c "
+          import sqlite3, sys
+          db = sqlite3.connect(':memory:')
+          db.executescript(open('praktyka/14-mini-proekt/biblioteka.sql', encoding='utf-8').read())
+          bad = db.execute('PRAGMA foreign_key_check').fetchall()
+          sys.exit(1 if bad else 0)
+          "
